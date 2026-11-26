@@ -707,14 +707,15 @@
           </div>
 
           <button
+            id="rsvp-submit-btn"
             type="submit"
-            class="w-full py-3.5 px-6 rounded-2xl bg-midnightSapphire text-champagneLight font-sansUi text-xs font-medium tracking-[0.2em] uppercase shadow-lg hover:bg-deepNavy hover:shadow-gold-glow transition cursor-pointer"
+            class="w-full py-3.5 px-6 rounded-2xl bg-midnightSapphire text-champagneLight font-sansUi text-xs font-medium tracking-[0.2em] uppercase shadow-lg hover:bg-deepNavy hover:shadow-gold-glow transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
             Submit
           </button>
 
           <div id="form-toast" class="hidden rounded-xl bg-midnightSapphire/10 border border-champagneGold/50 px-4 py-3 text-center font-sansUi text-xs font-medium text-midnightSapphire">
-            Response recorded.
+            Thank you! Your RSVP and prayer have been recorded.
           </div>
         </form>
 
@@ -924,50 +925,15 @@
       const elDays = document.getElementById('cd-days');
       const elHours = document.getElementById('cd-hours');
       const elMins = document.getElementById('cd-mins');
-      const elSecs = document.getElementById('cd-secs');
+      /* 7. Clean RSVP Storage, Google Sheets Webhook & Rendering */
+      // Deployed Google Apps Script Web App URL:
+      const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbw6esK22Eft6P7vntj0Zw1O07ckhGRIBpnrnHT28vCWwobsFRs_UTW9voFiqaWqJjzC/exec';
 
-      function updateCountdown() {
-        const diff = Math.max(0, targetDate - Date.now());
-        elDays.textContent = String(Math.floor(diff / (1000 * 60 * 60 * 24))).padStart(2, '0');
-        elHours.textContent = String(Math.floor((diff / (1000 * 60 * 60)) % 24)).padStart(2, '0');
-        elMins.textContent = String(Math.floor((diff / (1000 * 60)) % 60)).padStart(2, '0');
-        elSecs.textContent = String(Math.floor((diff / 1000) % 60)).padStart(2, '0');
-      }
-      updateCountdown();
-      setInterval(updateCountdown, 1000);
-
-      /* 6. Downloadable .ICS Calendar File */
-      document.getElementById('download-ics-btn').addEventListener('click', () => {
-        const icsContent = [
-          'BEGIN:VCALENDAR',
-          'VERSION:2.0',
-          'PRODID:-//Samuel and Sharon Wedding//EN',
-          'BEGIN:VEVENT',
-          'DTSTART:20270205T120000Z',
-          'DTEND:20270205T173000Z',
-          'SUMMARY:Samuel & Sharon Wedding',
-          'DESCRIPTION:WEDDING AT SALEM CHURCH OF GANDHIDHAM (5:30 PM - 7:00 PM) | RECEPTION AT DR. BABASAHEB AMBEDKAR CONVENTION CENTRE (8:00 PM ONWARDS)',
-          'LOCATION:Salem Church of Gandhidham',
-          'END:VEVENT',
-          'END:VCALENDAR'
-        ].join('\r\n');
-
-        const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = 'Samuel-and-Sharon-05Feb2027.ics';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
-      });
-
-      /* 7. Clean RSVP Storage & Rendering */
       const storageKey = 'samuel_sharon_rsvp_v2';
       let entries = JSON.parse(localStorage.getItem(storageKey)) || [];
       const listEl = document.getElementById('blessings-list');
       const formEl = document.getElementById('rsvp-form');
+      const submitBtnEl = document.getElementById('rsvp-submit-btn');
       const toastEl = document.getElementById('form-toast');
 
       function escapeHtml(str) {
@@ -993,7 +959,7 @@
       }
       renderEntries();
 
-      formEl.addEventListener('submit', (e) => {
+      formEl.addEventListener('submit', async (e) => {
         e.preventDefault();
         const name = document.getElementById('guest-name').value.trim();
         const attendance = document.getElementById('guest-attendance').value;
@@ -1001,13 +967,48 @@
         const message = document.getElementById('guest-message').value.trim();
         if (!name || !message) return;
 
-        entries.unshift({ name, attendance, guests, message });
-        localStorage.setItem(storageKey, JSON.stringify(entries));
-        renderEntries();
-        formEl.reset();
+        const payload = {
+          name,
+          attendance,
+          guests,
+          message,
+          submittedAt: new Date().toISOString()
+        };
 
-        toastEl.classList.remove('hidden');
-        setTimeout(() => toastEl.classList.add('hidden'), 4000);
+        // Show loading state while sending
+        submitBtnEl.disabled = true;
+        submitBtnEl.textContent = 'Sending...';
+
+        try {
+          if (
+            GOOGLE_SCRIPT_URL &&
+            GOOGLE_SCRIPT_URL !== 'PASTE_YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL_HERE'
+          ) {
+            await fetch(GOOGLE_SCRIPT_URL, {
+              method: 'POST',
+              mode: 'no-cors',
+              headers: {
+                'Content-Type': 'text/plain;charset=utf-8'
+              },
+              body: JSON.stringify(payload)
+            });
+          }
+        } catch (err) {
+          console.warn('Google Sheets webhook error:', err);
+        } finally {
+          // Save locally and update visible blessings list
+          entries.unshift({ name, attendance, guests, message });
+          localStorage.setItem(storageKey, JSON.stringify(entries));
+          renderEntries();
+          formEl.reset();
+
+          submitBtnEl.disabled = false;
+          submitBtnEl.textContent = 'Submit';
+
+          toastEl.textContent = 'Thank you! Your RSVP and prayer have been recorded.';
+          toastEl.classList.remove('hidden');
+          setTimeout(() => toastEl.classList.add('hidden'), 4500);
+        }
       });
 
       /* 8. Gentle Web Audio Harp Chime Toggle */
