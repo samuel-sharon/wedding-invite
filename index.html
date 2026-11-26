@@ -776,28 +776,85 @@
   <!-- ===================================================================== -->
   <!-- JAVASCRIPT: CURTAIN REVEAL, STARDUST BURST, 3D TILT, COUNTDOWN & ICS  -->
   <!-- ===================================================================== -->
+  <!-- JAVASCRIPT: ISOLATED COUNTDOWN + CURTAIN, STARDUST, TILT, ICS & RSVP  -->
+  <!-- ===================================================================== -->
+  <script>
+    /* Isolated Countdown Timer (Runs immediately & safely in all browsers/sandboxes) */
+    (function initWeddingCountdown() {
+      // Friday, 05 Feb 2027, 5:30 PM IST == 12:00:00 UTC (Month 1 = February)
+      const targetTimestamp = Date.UTC(2027, 1, 5, 12, 0, 0);
+
+      function tickCountdown() {
+        const elDays = document.getElementById('cd-days');
+        const elHours = document.getElementById('cd-hours');
+        const elMins = document.getElementById('cd-mins');
+        const elSecs = document.getElementById('cd-secs');
+
+        if (!elDays || !elHours || !elMins || !elSecs) return;
+
+        const diff = Math.max(0, targetTimestamp - Date.now());
+        const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+        const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
+        const mins = Math.floor((diff / (1000 * 60)) % 60);
+        const secs = Math.floor((diff / 1000) % 60);
+
+        elDays.textContent = String(days).padStart(2, '0');
+        elHours.textContent = String(hours).padStart(2, '0');
+        elMins.textContent = String(mins).padStart(2, '0');
+        elSecs.textContent = String(secs).padStart(2, '0');
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', tickCountdown);
+      } else {
+        tickCountdown();
+      }
+      setInterval(tickCountdown, 1000);
+    })();
+  </script>
+
   <script>
     document.addEventListener('DOMContentLoaded', () => {
+      /* Safe Storage Helpers (Prevents SecurityError in sandboxed iframes) */
+      function safeGetStorage(key) {
+        try {
+          return window.localStorage.getItem(key);
+        } catch (err) {
+          return null;
+        }
+      }
+
+      function safeSetStorage(key, value) {
+        try {
+          window.localStorage.setItem(key, value);
+        } catch (err) {
+          // Ignore storage restrictions in sandboxed previews
+        }
+      }
+
       /* 1. Envelope Curtain Opening + Stardust Burst + Three-Strand Cord Trigger */
       const overlay = document.getElementById('envelope-overlay');
       const openBtn = document.getElementById('open-invite-btn');
       const cordWrapper = document.getElementById('cord-wrapper');
 
-      openBtn.addEventListener('click', (e) => {
-        const rect = openBtn.getBoundingClientRect();
-        spawnBurst(rect.left + rect.width / 2, rect.top + rect.height / 2);
-        overlay.classList.add('opened');
-        cordWrapper.classList.add('cord-active');
-        startAmbientMelody(true);
-      });
+      if (openBtn && overlay) {
+        openBtn.addEventListener('click', () => {
+          const rect = openBtn.getBoundingClientRect();
+          spawnBurst(rect.left + rect.width / 2, rect.top + rect.height / 2);
+          overlay.classList.add('opened');
+          if (cordWrapper) cordWrapper.classList.add('cord-active');
+          startAmbientMelody(true);
+        });
+      }
 
       /* 2. Ambient Golden Stardust & Interactive Burst Canvas */
       const canvas = document.getElementById('ambient-canvas');
-      const ctx = canvas.getContext('2d');
-      let width = (canvas.width = window.innerWidth);
-      let height = (canvas.height = window.innerHeight);
+      const ctx = canvas ? canvas.getContext('2d') : null;
+      let width = canvas ? (canvas.width = window.innerWidth) : window.innerWidth;
+      let height = canvas ? (canvas.height = window.innerHeight) : window.innerHeight;
 
       window.addEventListener('resize', () => {
+        if (!canvas) return;
         width = canvas.width = window.innerWidth;
         height = canvas.height = window.innerHeight;
       });
@@ -833,6 +890,7 @@
       }
 
       function renderCanvas() {
+        if (!ctx) return;
         ctx.clearRect(0, 0, width, height);
 
         for (const m of motes) {
@@ -884,12 +942,14 @@
 
       /* 3. Subtle Hero Parallax & 3D Tilt Cards */
       const heroCard = document.getElementById('hero-parallax-card');
-      window.addEventListener('mousemove', (e) => {
-        if (window.innerWidth < 768) return;
-        const xRatio = (e.clientX / window.innerWidth - 0.5) * 10;
-        const yRatio = (e.clientY / window.innerHeight - 0.5) * 10;
-        heroCard.style.transform = `translate3d(${xRatio}px, ${yRatio}px, 0)`;
-      });
+      if (heroCard) {
+        window.addEventListener('mousemove', (e) => {
+          if (window.innerWidth < 768) return;
+          const xRatio = (e.clientX / window.innerWidth - 0.5) * 10;
+          const yRatio = (e.clientY / window.innerHeight - 0.5) * 10;
+          heroCard.style.transform = `translate3d(${xRatio}px, ${yRatio}px, 0)`;
+        });
+      }
 
       document.querySelectorAll('.tilt-card').forEach((card) => {
         card.addEventListener('mousemove', (e) => {
@@ -905,32 +965,67 @@
       });
 
       /* 4. Scroll Reveal Observer */
-      const observer = new IntersectionObserver(
-        (entries) => {
-          entries.forEach((entry) => {
-            if (entry.isIntersecting) {
-              entry.target.classList.add('is-visible');
-              if (entry.target.id === 'top') {
-                cordWrapper.classList.add('cord-active');
+      if ('IntersectionObserver' in window) {
+        const observer = new IntersectionObserver(
+          (entries) => {
+            entries.forEach((entry) => {
+              if (entry.isIntersecting) {
+                entry.target.classList.add('is-visible');
+                if (entry.target.id === 'top' && cordWrapper) {
+                  cordWrapper.classList.add('cord-active');
+                }
               }
-            }
-          });
-        },
-        { threshold: 0.14 }
-      );
-      document.querySelectorAll('.reveal-up, .reveal-scale, #top').forEach((el) => observer.observe(el));
+            });
+          },
+          { threshold: 0.14 }
+        );
+        document.querySelectorAll('.reveal-up, .reveal-scale, #top').forEach((el) => observer.observe(el));
+      } else {
+        document.querySelectorAll('.reveal-up, .reveal-scale').forEach((el) => el.classList.add('is-visible'));
+      }
 
-      /* 5. Live Countdown to Friday, 05 Feb 2027, 5:30 PM IST */
-      const targetDate = new Date('2027-02-05T17:30:00+05:30').getTime();
-      const elDays = document.getElementById('cd-days');
-      const elHours = document.getElementById('cd-hours');
-      const elMins = document.getElementById('cd-mins');
-      /* 7. Clean RSVP Storage, Google Sheets Webhook & Rendering */
-      // Deployed Google Apps Script Web App URL:
+      /* 5. Downloadable .ICS Calendar File */
+      const icsBtn = document.getElementById('download-ics-btn');
+      if (icsBtn) {
+        icsBtn.addEventListener('click', () => {
+          const icsContent = [
+            'BEGIN:VCALENDAR',
+            'VERSION:2.0',
+            'PRODID:-//Samuel and Sharon Wedding//EN',
+            'BEGIN:VEVENT',
+            'DTSTART:20270205T120000Z',
+            'DTEND:20270205T173000Z',
+            'SUMMARY:Samuel & Sharon Wedding',
+            'DESCRIPTION:WEDDING AT SALEM CHURCH OF GANDHIDHAM (5:30 PM - 7:00 PM) | RECEPTION AT DR. BABASAHEB AMBEDKAR CONVENTION CENTRE (8:00 PM ONWARDS)',
+            'LOCATION:Salem Church of Gandhidham',
+            'END:VEVENT',
+            'END:VCALENDAR'
+          ].join('\r\n');
+
+          const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = 'Samuel-and-Sharon-05Feb2027.ics';
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          URL.revokeObjectURL(url);
+        });
+      }
+
+      /* 6. Clean RSVP Storage, Google Sheets Webhook & Rendering */
       const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbw6esK22Eft6P7vntj0Zw1O07ckhGRIBpnrnHT28vCWwobsFRs_UTW9voFiqaWqJjzC/exec';
 
       const storageKey = 'samuel_sharon_rsvp_v2';
-      let entries = JSON.parse(localStorage.getItem(storageKey)) || [];
+      let entries = [];
+      try {
+        const raw = safeGetStorage(storageKey);
+        entries = raw ? JSON.parse(raw) : [];
+      } catch (err) {
+        entries = [];
+      }
+
       const listEl = document.getElementById('blessings-list');
       const formEl = document.getElementById('rsvp-form');
       const submitBtnEl = document.getElementById('rsvp-submit-btn');
@@ -943,6 +1038,7 @@
       }
 
       function renderEntries() {
+        if (!listEl) return;
         listEl.innerHTML = entries
           .map(
             (item) => `
@@ -959,59 +1055,65 @@
       }
       renderEntries();
 
-      formEl.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const name = document.getElementById('guest-name').value.trim();
-        const attendance = document.getElementById('guest-attendance').value;
-        const guests = document.getElementById('guest-count').value;
-        const message = document.getElementById('guest-message').value.trim();
-        if (!name || !message) return;
+      if (formEl) {
+        formEl.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const name = document.getElementById('guest-name').value.trim();
+          const attendance = document.getElementById('guest-attendance').value;
+          const guests = document.getElementById('guest-count').value;
+          const message = document.getElementById('guest-message').value.trim();
+          if (!name || !message) return;
 
-        const payload = {
-          name,
-          attendance,
-          guests,
-          message,
-          submittedAt: new Date().toISOString()
-        };
+          const payload = {
+            name,
+            attendance,
+            guests,
+            message,
+            submittedAt: new Date().toISOString()
+          };
 
-        // Show loading state while sending
-        submitBtnEl.disabled = true;
-        submitBtnEl.textContent = 'Sending...';
-
-        try {
-          if (
-            GOOGLE_SCRIPT_URL &&
-            GOOGLE_SCRIPT_URL !== 'PASTE_YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL_HERE'
-          ) {
-            await fetch(GOOGLE_SCRIPT_URL, {
-              method: 'POST',
-              mode: 'no-cors',
-              headers: {
-                'Content-Type': 'text/plain;charset=utf-8'
-              },
-              body: JSON.stringify(payload)
-            });
+          if (submitBtnEl) {
+            submitBtnEl.disabled = true;
+            submitBtnEl.textContent = 'Sending...';
           }
-        } catch (err) {
-          console.warn('Google Sheets webhook error:', err);
-        } finally {
-          // Save locally and update visible blessings list
-          entries.unshift({ name, attendance, guests, message });
-          localStorage.setItem(storageKey, JSON.stringify(entries));
-          renderEntries();
-          formEl.reset();
 
-          submitBtnEl.disabled = false;
-          submitBtnEl.textContent = 'Submit';
+          try {
+            if (
+              GOOGLE_SCRIPT_URL &&
+              GOOGLE_SCRIPT_URL !== 'PASTE_YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL_HERE'
+            ) {
+              await fetch(GOOGLE_SCRIPT_URL, {
+                method: 'POST',
+                mode: 'no-cors',
+                headers: {
+                  'Content-Type': 'text/plain;charset=utf-8'
+                },
+                body: JSON.stringify(payload)
+              });
+            }
+          } catch (err) {
+            console.warn('Google Sheets webhook error:', err);
+          } finally {
+            entries.unshift({ name, attendance, guests, message });
+            safeSetStorage(storageKey, JSON.stringify(entries));
+            renderEntries();
+            formEl.reset();
 
-          toastEl.textContent = 'Thank you! Your RSVP and prayer have been recorded.';
-          toastEl.classList.remove('hidden');
-          setTimeout(() => toastEl.classList.add('hidden'), 4500);
-        }
-      });
+            if (submitBtnEl) {
+              submitBtnEl.disabled = false;
+              submitBtnEl.textContent = 'Submit';
+            }
 
-      /* 8. Gentle Web Audio Harp Chime Toggle */
+            if (toastEl) {
+              toastEl.textContent = 'Thank you! Your RSVP and prayer have been recorded.';
+              toastEl.classList.remove('hidden');
+              setTimeout(() => toastEl.classList.add('hidden'), 4500);
+            }
+          }
+        });
+      }
+
+      /* 7. Gentle Web Audio Harp Chime Toggle */
       let audioCtx = null;
       let melodyInterval = null;
       let isPlaying = false;
@@ -1022,27 +1124,33 @@
 
       function playGentleNote(freq) {
         if (!audioCtx) return;
-        const now = audioCtx.currentTime;
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, now);
-        gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.exponentialRampToValueAtTime(0.04, now + 0.08);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.4);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start(now);
-        osc.stop(now + 2.5);
+        try {
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.exponentialRampToValueAtTime(0.04, now + 0.08);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.4);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 2.5);
+        } catch (err) {
+          // Ignore Web Audio errors in restricted sandboxes
+        }
       }
 
       function startAmbientMelody(autoStart = false) {
         if (isPlaying) return;
         try {
-          audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (!AudioContextClass) return;
+          audioCtx = audioCtx || new AudioContextClass();
           if (audioCtx.state === 'suspended') audioCtx.resume();
           isPlaying = true;
-          audioLabel.textContent = 'Melody On';
+          if (audioLabel) audioLabel.textContent = 'Melody On';
           playGentleNote(harpNotes[noteIndex % harpNotes.length]);
           noteIndex++;
           melodyInterval = setInterval(() => {
@@ -1057,14 +1165,16 @@
 
       function stopAmbientMelody() {
         isPlaying = false;
-        audioLabel.textContent = 'Melody Off';
+        if (audioLabel) audioLabel.textContent = 'Melody Off';
         if (melodyInterval) clearInterval(melodyInterval);
       }
 
-      audioToggleBtn.addEventListener('click', () => {
-        if (isPlaying) stopAmbientMelody();
-        else startAmbientMelody(false);
-      });
+      if (audioToggleBtn) {
+        audioToggleBtn.addEventListener('click', () => {
+          if (isPlaying) stopAmbientMelody();
+          else startAmbientMelody(false);
+        });
+      }
     });
   </script>
 </body>
