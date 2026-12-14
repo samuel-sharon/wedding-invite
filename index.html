@@ -878,8 +878,8 @@ html[data-motion=quiet] *,html[data-motion=quiet] *::before,html[data-motion=qui
             <label id="partySize">Guests, including me<select name="guests" aria-label="Guests, including me"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
             <label class="note">A prayer or a note <small>(optional)</small><textarea name="message" rows="2" maxlength="600"></textarea></label>
             <label class="signature"><span class="script">With love,</span><input aria-label="Your name" name="name" placeholder="Your name" autocomplete="name" autocapitalize="words" maxlength="90" required></label>
-            <button class="action" type="submit"><svg class="icon" aria-hidden="true" focusable="false"><use href="#mail"/></svg>Share RSVP</button>
-            <p class="hint">Choose how to send your reply to the family.</p>
+            <button class="action" type="submit"><svg class="icon" aria-hidden="true" focusable="false"><use href="#mail"/></svg><span id="rsvpButtonLabel">Send RSVP</span></button>
+            <p class="hint" id="rsvpStatus" role="status" aria-live="polite">Your reply goes directly to the family.</p>
           </form>
         </div>
       </section>
@@ -1380,22 +1380,57 @@ $('share').addEventListener('click',()=>{
   form.addEventListener('change', () => {
     $('partySize').hidden = form.elements.response.value === 'Unable to attend';
   });
-  form.addEventListener('submit', event => {
+  const rsvpEndpoint = 'https://script.google.com/macros/s/AKfycbw6esK22Eft6P7vntj0Zw1O07ckhGRIBpnrnHT28vCWwobsFRs_UTW9voFiqaWqJjzC/exec';
+  const rsvpStatus = $('rsvpStatus');
+  const rsvpButtonLabel = $('rsvpButtonLabel');
+  const rsvpButton = form.querySelector('button[type=submit]');
+
+  // Keep guest text literal when Google Sheets writes it to a cell.
+  const sheetText = value => /^[=+@-]/.test(value) ? "'" + value : value;
+
+  form.addEventListener('submit', async event => {
     event.preventDefault();
+    if (rsvpButton.disabled) return;
     const fields = new FormData(form);
     const name = fields.get('name').trim();
-    const response = fields.get('response');
-    const message = fields.get('message').trim();
     if (!name) {
       form.elements.name.value = '';
       form.reportValidity();
       return;
     }
-    offerShare('Share RSVP', [
-      'RSVP for Samuel & Sharon', `Name: ${name}`, `Response: ${response}`,
-      ...(response === 'Unable to attend' ? [] : [`Guests: ${fields.get('guests')}`]),
-      ...(message ? [`Prayer or message: ${message}`] : [])
-    ].join('\n'),'',true);
+    const attendance = fields.get('response');
+    const reply = {
+      name: sheetText(name),
+      attendance,
+      guests: attendance === 'Unable to attend' ? 0 : Number(fields.get('guests')),
+      message: sheetText(fields.get('message').trim())
+    };
+
+    rsvpButton.disabled = true;
+    rsvpButtonLabel.textContent = 'Sending…';
+    rsvpStatus.textContent = 'Sending your reply…';
+    const timeout = new AbortController();
+    const deadline = setTimeout(() => timeout.abort(), 15000);
+    try {
+      const response = await fetch(rsvpEndpoint, {
+        method: 'POST',
+        credentials: 'omit',
+        body: JSON.stringify(reply),
+        signal: timeout.signal
+      });
+      if (!response.ok || (await response.json()).status !== 'ok') {
+        throw new Error('The RSVP receiver did not confirm the reply');
+      }
+      rsvpStatus.textContent = 'Thank you! Your RSVP has been sent.';
+      form.reset();
+      $('partySize').hidden = false;
+    } catch {
+      rsvpStatus.textContent = 'We couldn’t confirm your reply. Your details are still here. Please try again.';
+    } finally {
+      clearTimeout(deadline);
+      rsvpButton.disabled = false;
+      rsvpButtonLabel.textContent = 'Send RSVP';
+    }
   });
 
 
